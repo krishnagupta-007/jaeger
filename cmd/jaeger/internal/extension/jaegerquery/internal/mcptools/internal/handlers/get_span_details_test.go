@@ -472,6 +472,33 @@ func TestGetSpanDetailsHandler_Handle_PartialMissingSpans(t *testing.T) {
 	assert.NotContains(t, output.Error, spanIDToHex(existingSpanID))
 }
 
+func TestGetSpanDetailsHandler_Handle_MissingSpansAreSorted(t *testing.T) {
+	trace := createTestTraceWithSpans(testTraceID, []spanConfig{
+		{spanID: "span001", operation: "/api/test"},
+	})
+	handler := &getSpanDetailsHandler{
+		queryService:             newMockYieldingTraces(trace),
+		maxSpanDetailsPerRequest: 50,
+	}
+	input := types.GetSpanDetailsInput{
+		TraceID: testTraceID,
+		SpanIDs: []string{
+			"0000000000000003",
+			"0000000000000001",
+			"0000000000000002",
+		},
+	}
+	expected := "spans not found: [0000000000000001 0000000000000002 0000000000000003]"
+
+	// Map iteration order is unspecified; every identical request must return
+	// the missing IDs in the same sorted order.
+	for range 10 {
+		_, output, err := handler.handle(context.Background(), &mcp.CallToolRequest{}, input)
+		require.NoError(t, err)
+		assert.Equal(t, expected, output.Error)
+	}
+}
+
 func TestConvertAttributeValue(t *testing.T) {
 	tests := []struct {
 		name     string
